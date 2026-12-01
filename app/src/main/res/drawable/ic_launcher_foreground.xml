@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original icon: a play button inside a funnel-shaped filter. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- funnel -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,34 L78,34 L60,56 L60,74 L48,80 L48,56 Z" />
+    <!-- play triangle cut into the funnel -->
+    <path
+        android:fillColor="@color/brand"
+        android:pathData="M48,39 L48,51 L58,45 Z" />
+</vector>

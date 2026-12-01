@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Optional: sign with your own key so updates install over the old version.
+// Set these as environment variables (the GitHub workflow does this from
+// repository secrets). Without them the build uses the debug key.
+def ksFile = System.getenv('CLEANSCROLL_KEYSTORE')
+def hasReleaseKey = ksFile != null && new File(ksFile).exists()
+
+android {
+    namespace 'com.cleanscroll.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.cleanscroll.app'
+        minSdk 26
+        targetSdk 35
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0." + (System.getenv('GITHUB_RUN_NUMBER') ?: '0')
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            release {
+                storeFile file(ksFile)
+                storePassword System.getenv('CLEANSCROLL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('CLEANSCROLL_KEY_ALIAS') ?: 'cleanscroll'
+                keyPassword System.getenv('CLEANSCROLL_KEY_PASSWORD') ?: System.getenv('CLEANSCROLL_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
