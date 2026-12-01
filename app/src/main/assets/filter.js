@@ -26,17 +26,39 @@
     strictness: 'balanced', // off | relaxed | balanced | strict
     minViews: 10000,        // below this a video has not proven itself yet
     hideShop: true,         // TikTok Shop, affiliate and promo-code posts
-    hideLive: true          // LIVE streams mixed into the feed
+    hideLive: true,         // LIVE streams mixed into the feed
+    desktop: false          // the app is showing TikTok's desktop site
   };
   var CFG = {};
   var userCfg = (root.__CLEANSCROLL_CFG && typeof root.__CLEANSCROLL_CFG === 'object') ? root.__CLEANSCROLL_CFG : {};
   Object.keys(DEFAULTS).forEach(function (k) { CFG[k] = (k in userCfg) ? userCfg[k] : DEFAULTS[k]; });
 
+  // Desktop site: make the page's own phone checks agree with the desktop
+  // user agent, so TikTok doesn't switch back to the app-pushing mobile site.
+  if (CFG.desktop && typeof Navigator === 'function' && typeof navigator !== 'undefined') {
+    try {
+      var cm = /Chrome\/(\d+)(\.[\d.]+)?/.exec(navigator.userAgent || '') || [];
+      var major = cm[1] || '124', full = major + (cm[2] || '.0.0.0');
+      var brands = [{ brand: 'Chromium', version: major }, { brand: 'Google Chrome', version: major }, { brand: 'Not_A Brand', version: '24' }];
+      var fullList = brands.map(function (b) { return { brand: b.brand, version: b.brand === 'Not_A Brand' ? '24.0.0.0' : full }; });
+      var uaData = {
+        brands: brands, mobile: false, platform: 'Windows',
+        getHighEntropyValues: function () {
+          return Promise.resolve({ brands: brands, mobile: false, platform: 'Windows', platformVersion: '15.0.0',
+            architecture: 'x86', bitness: '64', model: '', uaFullVersion: full, fullVersionList: fullList, wow64: false });
+        },
+        toJSON: function () { return { brands: brands, mobile: false, platform: 'Windows' }; }
+      };
+      Object.defineProperty(Navigator.prototype, 'userAgentData', { configurable: true, get: function () { return uaData; } });
+      Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: function () { return 'Win32'; } });
+    } catch (e) {}
+  }
+
   // Share of For You videos kept, by strictness.
   var KEEP_FRACTION = { off: 1, relaxed: 0.5, balanced: 0.3, strict: 0.15 };
   // Never return fewer than this many videos from a batch, so the feed
   // keeps loading instead of stalling on an empty page.
-  var MIN_KEEP_PER_BATCH = 2;
+  var MIN_KEEP_PER_BATCH = 3;
   var HISTORY_LIMIT = 400;
 
   var stats = { ads: 0, sponsored: 0, lowRetention: 0, kept: 0 };
@@ -185,8 +207,9 @@
     // Keep the feed alive: top up with the best remaining videos if needed.
     var keptVideos = clean.filter(function (c) { return c.it && c.keep; }).length;
     if (keptVideos < MIN_KEEP_PER_BATCH) {
+      var proven = function (c) { return counters(c.it).views >= CFG.minViews ? 1 : 0; };
       clean.filter(function (c) { return c.it && !c.keep; })
-        .sort(function (a, b) { return (b.score || 0) - (a.score || 0); })
+        .sort(function (a, b) { return (proven(b) - proven(a)) || ((b.score || 0) - (a.score || 0)); })
         .slice(0, MIN_KEEP_PER_BATCH - keptVideos)
         .forEach(function (c) { c.keep = true; });
     }
@@ -328,7 +351,6 @@
   // the first page load) is hidden here by its on-screen label.
   if (typeof document !== 'undefined' && typeof MutationObserver === 'function') {
     var LABEL = /^(sponsored|ad|ads|promoted|paid partnership|branded content|patrocinado|anuncio|publicidad|sponsorisé|gesponsert|werbung|annonce|pubblicità)$/i;
-    var APP_NAG = /^(open( the)? tiktok( app)?|open app|get( the)? app|download( the)? app|watch (more|in) (the )?app|continue in app|open in app)$/i;
     var ITEM_SELECTOR = 'article, [data-e2e="recommend-list-item-container"], [data-e2e*="feed-item"], [class*="DivItemContainer"], [class*="ItemContainer"]';
 
     var hideItem = function (el) {
@@ -343,16 +365,93 @@
       report();
     };
 
-    var removeNag = function (el) {
-      var node = el;
-      for (var i = 0; node && i < 8; i++, node = node.parentElement) {
-        var cs = root.getComputedStyle ? root.getComputedStyle(node) : null;
-        if (cs && (cs.position === 'fixed' || cs.position === 'sticky')) {
-          var h = node.getBoundingClientRect().height;
-          if (h < root.innerHeight * 0.45) node.style.setProperty('display', 'none', 'important');
-          return;
+    // ---- "Get the app" popups, banners and walls
+    // Any popup whose text pushes the TikTok app. Login popups are left alone
+    // so you can still sign in.
+    var NAG_TEXT = /\b(open|get|download|install|use|switch to|continue (in|on)|watch (more |it )?(in|on)|keep watching (in|on)|see more (in|on))( the)? (tiktok )?app\b|\bopen tiktok\b|\btiktok app\b|\b(more|full) (videos?|experience|fun) (in|on) (the )?(tiktok )?app\b|\bapp store\b|\bgoogle play\b/i;
+    var DISMISS_TEXT = /^(not now|maybe later|later|no thanks|no, thanks|skip|dismiss|close|cancel|continue (in|on|with) (the )?(browser|web|website)|stay (in|on) (the )?(browser|web|website)|(watch|continue) (in|on) (the )?(browser|web|website)|use (the )?(browser|web|website)( version)?|keep (watching|browsing)( here)?|×|✕|✖|x)$/i;
+    var NAG_CONTAINERS = '[role="dialog"], [aria-modal="true"], [class*="Modal"], [class*="modal"], [class*="Dialog"], [class*="dialog"], ' +
+      '[class*="Popup"], [class*="popup"], [class*="Drawer"], [class*="drawer"], [class*="BottomSheet"], [class*="Sheet"], ' +
+      '[class*="Banner"], [class*="banner"], [class*="Guide"], [class*="Download"], [class*="download"], [class*="OpenApp"], ' +
+      '[class*="AppPromo"], [class*="Prompt"], [data-e2e*="download"], [data-e2e*="open-app"], [data-e2e*="app-banner"], [data-e2e*="modal"]';
+
+    var textOf = function (el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); };
+    var hasVideo = function (el) { return !!el.querySelector('video'); };
+    // The real sign-in window has inputs or sign-in options; leave it alone.
+    var isLoginPopup = function (box, t) {
+      return !!box.querySelector('input, form') ||
+        /\b(password|qr code|phone ?\/ ?email|use phone|continue with (google|facebook|apple|x|line|kakaotalk))\b/i.test(t);
+    };
+
+    var unlockScroll = function () {
+      [document.documentElement, document.body].forEach(function (el) {
+        if (!el) return;
+        if (el.style.overflow === 'hidden') el.style.overflow = '';
+        if (el.style.overflowY === 'hidden') el.style.overflowY = '';
+        if (el.style.position === 'fixed') { el.style.position = ''; el.style.top = ''; }
+        if (el.style.touchAction === 'none') el.style.touchAction = '';
+      });
+    };
+
+    var hideEl = function (el) {
+      el.__csNag = true;
+      el.style.setProperty('display', 'none', 'important');
+      el.style.setProperty('pointer-events', 'none', 'important');
+    };
+
+    // Full-screen dark backdrops left behind by a popup.
+    var hideBackdrops = function () {
+      var all = document.querySelectorAll('body div');
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        if (el.__csNag || hasVideo(el)) continue;
+        var cs = root.getComputedStyle(el);
+        if (cs.position !== 'fixed') continue;
+        var r = el.getBoundingClientRect();
+        if (r.width >= root.innerWidth * 0.9 && r.height >= root.innerHeight * 0.9 && textOf(el) === '') hideEl(el);
+      }
+    };
+
+    var killNags = function () {
+      var found = false;
+      var boxes = document.querySelectorAll(NAG_CONTAINERS);
+      for (var i = 0; i < boxes.length; i++) {
+        var box = boxes[i];
+        if (box.__csNag || box === document.body || box === document.documentElement) continue;
+        if (hasVideo(box)) continue;                 // never touch the feed itself
+        var t = textOf(box);
+        if (!t || t.length > 700 || !NAG_TEXT.test(t) || isLoginPopup(box, t)) continue;
+        // Prefer TikTok's own "Not now" / close button so its state stays tidy.
+        var buttons = box.querySelectorAll('button, [role="button"], a, span, div, svg');
+        for (var b = 0; b < buttons.length; b++) {
+          var btn = buttons[b];
+          var label = (btn.getAttribute && (btn.getAttribute('aria-label') || '')) || '';
+          var bt = btn.childElementCount === 0 ? textOf(btn) : '';
+          if (DISMISS_TEXT.test(bt) || /^(close|dismiss|not now)$/i.test(label)) {
+            try { btn.click(); } catch (e) {}
+            break;
+          }
+        }
+        hideEl(box);
+        found = true;
+      }
+      // Small leftover "Open app" buttons and banners stuck to the screen edges.
+      var leaves = document.querySelectorAll('button, a, span, div, p');
+      for (var j = 0; j < leaves.length; j++) {
+        var n = leaves[j];
+        if (n.childElementCount > 0 || n.__csNag) continue;
+        var lt = textOf(n);
+        if (!lt || lt.length > 60 || !NAG_TEXT.test(lt)) continue;
+        for (var k = 0, node = n; node && k < 8; k++, node = node.parentElement) {
+          if (node === document.body) break;
+          var cs = root.getComputedStyle(node);
+          if (cs.position === 'fixed' || cs.position === 'sticky') {
+            if (!hasVideo(node) && node.getBoundingClientRect().height < root.innerHeight * 0.6) { hideEl(node); found = true; }
+            break;
+          }
         }
       }
+      if (found) { hideBackdrops(); unlockScroll(); stats.popups = (stats.popups || 0) + 1; }
     };
 
     var scan = function () {
@@ -363,15 +462,15 @@
         var t = (n.textContent || '').trim();
         if (!t || t.length > 32) continue;
         if (LABEL.test(t)) hideItem(n);
-        else if (APP_NAG.test(t)) removeNag(n);
       }
+      killNags();
     };
 
     var scheduled = false;
     var schedule = function () {
       if (scheduled) return;
       scheduled = true;
-      setTimeout(function () { scheduled = false; try { scan(); } catch (e) {} }, 400);
+      setTimeout(function () { scheduled = false; try { scan(); } catch (e) {} }, 250);
     };
 
     var startObserver = function () {

@@ -26,8 +26,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Test the feed filter
-        run: node tests/filter.test.js
+      - name: Test the feed filter and popup clean-up
+        run: |
+          node tests/filter.test.js
+          npm install --no-save --no-audit --no-fund jsdom@26
+          node tests/popup.test.js
 
       - name: Use your signing key (optional)
         if: env.KEYSTORE_BASE64 != ''

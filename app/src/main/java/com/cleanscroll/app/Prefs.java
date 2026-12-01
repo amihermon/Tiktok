@@ -25,7 +25,9 @@ final class Prefs {
     boolean hideShop() { return sp.getBoolean("hideShop", true); }
     boolean hideLive() { return sp.getBoolean("hideLive", true); }
     boolean blockTrackers() { return sp.getBoolean("blockTrackers", true); }
-    boolean desktopMode() { return sp.getBoolean("desktopMode", false); }
+    // TikTok's mobile site stops you after a few videos to push its app,
+    // so the desktop site is the default.
+    boolean desktopMode() { return sp.getBoolean("desktopSite", true); }
 
     void save(String strictness, int minViews, boolean hideShop, boolean hideLive,
               boolean blockTrackers, boolean desktopMode) {
@@ -35,7 +37,7 @@ final class Prefs {
                 .putBoolean("hideShop", hideShop)
                 .putBoolean("hideLive", hideLive)
                 .putBoolean("blockTrackers", blockTrackers)
-                .putBoolean("desktopMode", desktopMode)
+                .putBoolean("desktopSite", desktopMode)
                 .apply();
     }
 
@@ -49,7 +51,8 @@ final class Prefs {
                 + "strictness:'" + s + "',"
                 + "minViews:" + minViews() + ","
                 + "hideShop:" + hideShop() + ","
-                + "hideLive:" + hideLive()
+                + "hideLive:" + hideLive() + ","
+                + "desktop:" + desktopMode()
                 + "};\n";
     }
 }

@@ -114,12 +114,10 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
-        s.setLoadWithOverviewMode(false);
-        s.setUseWideViewPort(false);
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        s.setUserAgentString(userAgent(s.getUserAgentString(), prefs.desktopMode()));
+        applySiteMode();
 
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
@@ -137,6 +135,7 @@ public class MainActivity extends Activity {
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
                 // "Open in app" deep links and Play Store redirects: ignore.
                 if (!scheme.equals("http") && !scheme.equals("https")) return true;
+                if (isAppPush(uri)) return true;
                 if (isTikTok(uri) || isLoginHelper(uri)) return false;
                 if (AdBlocker.isBlocked(uri)) return true;
                 if (!request.hasGesture()) return true; // no surprise redirects
@@ -173,6 +172,29 @@ public class MainActivity extends Activity {
             @Override
             public void onHideCustomView() { exitFullscreen(); }
         });
+    }
+
+    /** Desktop or mobile version of TikTok's site. */
+    private void applySiteMode() {
+        WebSettings s = web.getSettings();
+        boolean desktop = prefs.desktopMode();
+        s.setUserAgentString(userAgent(WebSettings.getDefaultUserAgent(this), desktop));
+        // Desktop: fit the whole page to the screen and allow pinch zoom.
+        s.setUseWideViewPort(desktop);
+        s.setLoadWithOverviewMode(desktop);
+        s.setSupportZoom(desktop);
+        s.setBuiltInZoomControls(desktop);
+        s.setDisplayZoomControls(false);
+    }
+
+    /** Pages whose only job is to send you to the TikTok app or app store. */
+    static boolean isAppPush(Uri uri) {
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+        if (host.equals("play.google.com") || host.equals("apps.apple.com") || host.endsWith("onelink.me")
+                || host.endsWith("app.link") || host.endsWith("adj.st") || host.endsWith("app.adjust.com")) return true;
+        return isTikTok(uri) && (path.equals("/download") || path.startsWith("/download/")
+                || path.startsWith("/app/") || path.equals("/app") || path.startsWith("/openapp"));
     }
 
     private void installFilter() {
@@ -231,7 +253,7 @@ public class MainActivity extends Activity {
         CheckBox shop = check("Also remove TikTok Shop, affiliate and promo-code posts", prefs.hideShop());
         CheckBox live = check("Also remove LIVE streams from the feed", prefs.hideLive());
         CheckBox trackers = check("Block ad and tracking servers", prefs.blockTrackers());
-        CheckBox desktop = check("Use desktop site (try this if TikTok keeps asking you to open the app)", prefs.desktopMode());
+        CheckBox desktop = check("Use desktop site (recommended: the mobile site stops you after a few videos)", prefs.desktopMode());
         box.addView(shop);
         box.addView(live);
         box.addView(trackers);
@@ -256,10 +278,7 @@ public class MainActivity extends Activity {
                     prefs.save(sel != null ? (String) sel.getTag() : "balanced",
                             mv != null ? (Integer) mv.getTag() : 10000,
                             shop.isChecked(), live.isChecked(), trackers.isChecked(), desktop.isChecked());
-                    if (desktopChanged) {
-                        WebSettings s = web.getSettings();
-                        s.setUserAgentString(userAgent(WebSettings.getDefaultUserAgent(this), prefs.desktopMode()));
-                    }
+                    if (desktopChanged) applySiteMode();
                     installFilter();
                     web.reload();
                 })

@@ -105,8 +105,8 @@ async function test(name, fn) {
     w.__cleanScroll.processPayload(great, true);
     const weak = { itemList: Array.from({ length: 8 }, (_, i) => video(1000 + i, 100000, 1000 + i * 10, 5, 5, 5)) };
     w.__cleanScroll.processPayload(weak, true);
-    assert.strictEqual(weak.itemList.length, 2);
-    assert.strictEqual(weak.itemList.map(v => v.id).join(','), '1006,1007', 'keeps the best two');
+    assert.strictEqual(weak.itemList.length, 3);
+    assert.strictEqual(weak.itemList.map(v => v.id).join(','), '1005,1006,1007', 'keeps the best three');
   });
 
   await test('profile / search lists lose ads but keep everything else', () => {

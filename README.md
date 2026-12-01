@@ -48,8 +48,9 @@ in again). To avoid that, add your own key as repository secrets:
 - TikTok changes its website often. If ads start slipping through, the filter
   lives in one file: `app/src/main/assets/filter.js`. Run
   `node tests/filter.test.js` after editing it.
-- If TikTok's mobile site keeps pushing you to "open the app", turn on
-  **Use desktop site** in settings.
+- The app shows TikTok's desktop site by default, because the mobile site
+  stops you after a few videos to push the TikTok app. "Get the app" popups
+  are closed automatically. Pinch to zoom if the page looks small.
 - Using a third-party viewer may go against TikTok's terms of service.
 
 ## Browser version
